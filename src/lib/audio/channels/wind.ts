@@ -31,6 +31,9 @@ export class WindChannel implements InstrumentChannel {
   private readonly sweepNoise: AudioBuffer
   private freq = 500
   private q = 8
+  private pan = 0
+  private breath = 0.5
+  private level = 0
 
   constructor(private readonly ctx: AudioContext) {
     this.output = ctx.createGain()
@@ -61,10 +64,10 @@ export class WindChannel implements InstrumentChannel {
     this.panner = ctx.createStereoPanner()
 
     this.source = ctx.createBufferSource()
-    this.source.buffer = createNoiseBuffer(ctx, 4)
+    this.source.buffer = createNoiseBuffer(ctx, 6)
     this.source.loop = true
 
-    this.sweepNoise = createNoiseBuffer(ctx, 1.5)
+    this.sweepNoise = createNoiseBuffer(ctx, 1.8)
 
     this.source.connect(this.band)
     this.source.connect(this.harmonic)
@@ -84,8 +87,11 @@ export class WindChannel implements InstrumentChannel {
   update(target: unknown, tau: number): void {
     const wind = target as WindTarget
     const now = this.ctx.currentTime
+    this.level = wind.level
     this.freq = wind.freq
     this.q = wind.q
+    this.pan = wind.pan
+    this.breath = wind.breath
     this.output.gain.setTargetAtTime(wind.level, now, tau)
     this.band.frequency.setTargetAtTime(wind.freq, now, tau)
     this.band.Q.setTargetAtTime(wind.q, now, tau)
@@ -93,6 +99,24 @@ export class WindChannel implements InstrumentChannel {
     this.harmonic.Q.setTargetAtTime(wind.q, now, tau)
     this.bed.frequency.setTargetAtTime(BED_LOW + BED_SPAN * wind.breath, now, tau)
     this.panner.pan.setTargetAtTime(wind.pan, now, tau)
+  }
+
+  // Living turbulent air: gently drifts the Strouhal resonances, breath bed,
+  // and stereo eddy angle every bar so wind breathes instead of sitting static.
+  onBar(time: number, bar: number): void {
+    if (this.level <= 0.02) return
+    const sway = Math.sin(bar * 0.73) * 0.6 + Math.sin(bar * 1.61) * 0.4
+    const eddy = Math.cos(bar * 1.17)
+    const driftFreq = Math.max(70, Math.min(2400, this.freq * (1 + 0.13 * sway)))
+    const driftBed = Math.max(180, (BED_LOW + BED_SPAN * this.breath) * (1 + 0.22 * eddy))
+    const driftPan = Math.max(-0.95, Math.min(0.95, this.pan + 0.2 * eddy))
+    const swell = 0.86 + 0.24 * (0.5 + 0.5 * sway)
+
+    this.band.frequency.setTargetAtTime(driftFreq, time, 1.4)
+    this.harmonic.frequency.setTargetAtTime(driftFreq * HARMONIC_RATIO, time, 1.5)
+    this.bed.frequency.setTargetAtTime(driftBed, time, 1.8)
+    this.panner.pan.setTargetAtTime(driftPan, time, 1.6)
+    this.bandGain.gain.setTargetAtTime(BAND_LEVEL * swell, time, 1.2)
   }
 
   fire(event: AudioEvent): void {
@@ -105,17 +129,19 @@ export class WindChannel implements InstrumentChannel {
 
     const band = ctx.createBiquadFilter()
     band.type = 'bandpass'
-    band.Q.value = Math.max(2, this.q)
-    band.frequency.value = this.freq * 1.5
+    band.Q.value = Math.max(2.5, this.q * 0.65)
+    band.frequency.setValueAtTime(Math.max(120, this.freq * 1.15), now)
+    band.frequency.exponentialRampToValueAtTime(Math.min(3600, this.freq * 2.1), now + 0.55)
+    band.frequency.exponentialRampToValueAtTime(Math.max(100, this.freq * 0.9), now + 1.55)
 
     const gain = ctx.createGain()
     gain.gain.setValueAtTime(0.0001, now)
-    gain.gain.linearRampToValueAtTime(0.12, now + 0.3)
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.4)
+    gain.gain.linearRampToValueAtTime(0.16, now + 0.35)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.65)
 
     const panner = ctx.createStereoPanner()
     panner.pan.setValueAtTime(-event.pan, now)
-    panner.pan.linearRampToValueAtTime(event.pan, now + 1.1)
+    panner.pan.linearRampToValueAtTime(event.pan, now + 1.25)
 
     source.connect(band)
     band.connect(gain)
@@ -130,7 +156,7 @@ export class WindChannel implements InstrumentChannel {
     }
 
     source.start(now)
-    source.stop(now + 1.5)
+    source.stop(now + 1.7)
   }
 
   dispose(): void {

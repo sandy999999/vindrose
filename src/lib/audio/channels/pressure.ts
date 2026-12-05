@@ -70,6 +70,12 @@ export class PressureChannel implements InstrumentChannel {
     this.levelGain.gain.setTargetAtTime(pressure.level, now, tau)
   }
 
+  // Slow barometric breath on the resonant pipe so the low harmonic hum lives
+  onBar(time: number, bar: number): void {
+    const breath = 0.55 + 0.25 * Math.sin(bar * 0.55)
+    this.lowpass.frequency.setTargetAtTime(this.targetHz * breath, time, 2.2)
+  }
+
   fire(event: AudioEvent): void {
     if (event.type !== 'pressure-glide') return
     const now = this.ctx.currentTime

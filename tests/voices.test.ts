@@ -177,4 +177,39 @@ describe('MotifChannel', () => {
     motif.onBar(10, 300)
     expect(fake.created.oscs.length).toBeGreaterThanOrEqual(2)
   })
+
+  it('wires a tempo-synced stereo ping-pong echo delay and responds to sparks', () => {
+    const fake = new FakeAudioContext()
+    const motif = new MotifChannel(asCtx(fake))
+    motif.setProfile(placeProfile(58, 11))
+    expect(fake.created.delays.length).toBeGreaterThanOrEqual(2)
+    motif.fire({ type: 'temperature-note', note: 64 })
+    expect(fake.created.oscs.length).toBeGreaterThanOrEqual(2)
+  })
+})
+
+describe('Upgraded physical & musical dynamics', () => {
+  it('breathes wind resonance organically across bars', () => {
+    const fake = new FakeAudioContext()
+    const wind = new WindChannel(asCtx(fake))
+    wind.update({ level: 0.7, freq: 500, q: 20, pan: 0, breath: 0.5 }, 0)
+    wind.onBar(4, 1)
+    expect(fake.created.biquads[0]!.frequency.value).not.toBe(500)
+  })
+
+  it('rings a harmonic bell chime on PadChannel bell events', () => {
+    const fake = new FakeAudioContext()
+    const pad = new PadChannel(asCtx(fake), 'pad')
+    const baseOscs = fake.created.oscs.length
+    pad.fire({ type: 'bell' })
+    expect(fake.created.oscs.length).toBeGreaterThan(baseOscs)
+  })
+
+  it('produces branched thunder reflections in stereo', () => {
+    const fake = new FakeAudioContext()
+    const thunder = new ThunderChannel(asCtx(fake))
+    thunder.fire({ type: 'thunder-crack', strength: 0.9 })
+    expect(fake.created.delays.length).toBeGreaterThanOrEqual(3)
+    expect(fake.created.panners.length).toBeGreaterThanOrEqual(3)
+  })
 })

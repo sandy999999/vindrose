@@ -25,9 +25,9 @@ const DROP_Q = 40
 const HIT_Q = 0.9
 const MIN_DROP = 0.006
 const MAX_DROP = 0.04
-const MAX_GRAINS = 24
+const MAX_GRAINS = 28
 const AIR_LEVEL = 0.5
-const HISS_HZ = 4500
+const HISS_HZ = 4200
 const REFERENCE_ENERGY = dropEnergy(1)
 
 export function rainBurstCount(state: RainState): number {
@@ -35,11 +35,11 @@ export function rainBurstCount(state: RainState): number {
     case 'dry':
       return 0
     case 'drizzle':
-      return 3
+      return 4
     case 'rain':
-      return 6
+      return 8
     case 'heavy':
-      return 10
+      return 14
   }
 }
 
@@ -77,7 +77,7 @@ export class RainChannel implements InstrumentChannel {
     }
 
     this.hiss = ctx.createBufferSource()
-    this.hiss.buffer = createNoiseBuffer(ctx, 3)
+    this.hiss.buffer = createNoiseBuffer(ctx, 4)
     this.hiss.loop = true
     const highpass = ctx.createBiquadFilter()
     highpass.type = 'highpass'
@@ -103,6 +103,12 @@ export class RainChannel implements InstrumentChannel {
     this.scheduleDrops(now)
   }
 
+  onBar(time: number, _bar: number): void {
+    if (this.rateMmH > 0) {
+      this.scheduleDrops(time)
+    }
+  }
+
   setProfile(profile: PlaceProfile): void {
     if (profile.material === this.material) return
     this.material = profile.material
@@ -120,8 +126,9 @@ export class RainChannel implements InstrumentChannel {
     if (event.type !== 'rain-change') return
     const count = rainBurstCount(event.state)
     const now = this.ctx.currentTime
+    const burstRate = Math.max(this.rateMmH, event.state === 'heavy' ? 9 : event.state === 'rain' ? 4 : 1.5)
     for (let i = 0; i < count; i += 1) {
-      this.drop(now + Math.random() * 0.8)
+      this.drop(now + Math.random() * 0.9, burstRate)
     }
   }
 
@@ -140,18 +147,19 @@ export class RainChannel implements InstrumentChannel {
     const until = now + DROP_HORIZON
     const spacing = 1 / perSecond
     for (let at = from; at < until; at += spacing) {
-      this.drop(at + Math.random() * spacing)
+      this.drop(at + Math.random() * spacing, this.rateMmH)
     }
     this.scheduledUntil = until
   }
 
-  private drop(at: number): void {
+  private drop(at: number, rateMmH: number): void {
     if (this.active >= MAX_GRAINS) return
     const ctx = this.ctx
-    const diameter = sampleDiameter(this.rateMmH, Math.random())
+    const diameter = sampleDiameter(rateMmH, Math.random())
     const duration = clamp(MIN_DROP + 0.004 * diameter, MIN_DROP, MAX_DROP)
     const energy = dropEnergy(diameter) / REFERENCE_ENERGY
-    const peak = clamp(0.22 * Math.pow(energy, 0.25), 0.02, 0.9)
+    const peak = clamp(0.24 * Math.pow(energy, 0.25), 0.02, 0.92)
+    const pan = Math.random() * 1.6 - 0.8
 
     const source = ctx.createBufferSource()
     source.buffer = this.impulse
@@ -164,11 +172,11 @@ export class RainChannel implements InstrumentChannel {
 
     const envelope = ctx.createGain()
     envelope.gain.setValueAtTime(0.0001, at)
-    envelope.gain.linearRampToValueAtTime(peak, at + 0.003)
+    envelope.gain.linearRampToValueAtTime(peak, at + 0.0025)
     envelope.gain.exponentialRampToValueAtTime(0.0001, at + duration)
 
     const panner = ctx.createStereoPanner()
-    panner.pan.value = Math.random() * 1.4 - 0.7
+    panner.pan.value = pan
 
     // The dry tick leaves the surface; the surface modes carry the body.
     const air = ctx.createGain()
@@ -196,6 +204,43 @@ export class RainChannel implements InstrumentChannel {
     const offset = Math.random() * Math.max(0, 0.05 - duration - 0.002)
     source.start(at, offset, duration)
     source.stop(at + duration)
+
+    // Physical Minnaert bubble chirp on larger splashes (upward pitch rise of trapped air cavity)
+    if (diameter >= 1.15) {
+      this.minnaertBubble(at + 0.002, diameter, peak * 0.26, pan)
+    }
+  }
+
+  private minnaertBubble(at: number, diameter: number, peak: number, pan: number): void {
+    const ctx = this.ctx
+    const f0 = clamp(3200 / diameter, 700, 4800)
+    const dur = clamp(0.012 + 0.004 * diameter, 0.012, 0.032)
+
+    const osc = ctx.createOscillator()
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(f0, at)
+    osc.frequency.exponentialRampToValueAtTime(f0 * 1.42, at + dur)
+
+    const gain = ctx.createGain()
+    gain.gain.setValueAtTime(0.0001, at)
+    gain.gain.linearRampToValueAtTime(Math.max(0.001, peak), at + 0.002)
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + dur)
+
+    const panner = ctx.createStereoPanner()
+    panner.pan.value = pan
+
+    osc.connect(gain)
+    gain.connect(panner)
+    panner.connect(this.output)
+
+    osc.onended = () => {
+      osc.disconnect()
+      gain.disconnect()
+      panner.disconnect()
+    }
+
+    osc.start(at)
+    osc.stop(at + dur + 0.004)
   }
 
   dispose(): void {
