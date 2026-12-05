@@ -33,6 +33,7 @@ const FULL_MASK: LayerMask = {
 }
 
 export type SoundMode = 'weather' | 'music'
+export type SparkKind = 'gust' | 'rain' | 'thunder' | 'chime'
 export const DEFAULT_SOUND_MODE: SoundMode = 'music'
 
 export interface Mix {
@@ -403,6 +404,37 @@ export class Session {
     const frozen = !this.state.frozen
     this.set({ frozen })
     this.deps.engine.setFrozen(frozen)
+  }
+
+  reseed(): void {
+    if (this.state.profile === null) return
+    this.beginPiece(this.state.playing ? 1.8 : 0)
+  }
+
+  spark(kind: SparkKind): void {
+    const reading = this.state.reading
+    const temp = reading?.temperature ?? 12
+    const register = 50 + Math.round(24 * clamp((temp + 20) / 50, 0, 1))
+    switch (kind) {
+      case 'gust':
+        this.deps.engine.fire([
+          { type: 'gust-burst', strength: 0.85 },
+          { type: 'direction-sweep', pan: (Math.random() - 0.5) * 1.4 },
+        ])
+        break
+      case 'rain':
+        this.deps.engine.fire([{ type: 'rain-change', state: 'heavy' }])
+        break
+      case 'thunder':
+        this.deps.engine.fire([{ type: 'thunder-crack', strength: 0.9 }])
+        break
+      case 'chime':
+        this.deps.engine.fire([
+          { type: 'bell' },
+          { type: 'temperature-note', note: register },
+        ])
+        break
+    }
   }
 
   dispose(): void {

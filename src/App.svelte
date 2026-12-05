@@ -234,6 +234,14 @@
         onToggleMuteAll={() => session.toggleMuteAll()}
         onToggleFreeze={() => session.toggleFreeze()}
         onSoundMode={(mode) => session.setSoundMode(mode)}
+        onReseed={() => {
+          session.reseed()
+          toast = 'Fresh variation generated'
+        }}
+        onSpark={(kind) => {
+          if (!view.playing) void session.play()
+          session.spark(kind)
+        }}
       />
 
       <LiveTrace reading={view.reading} place={view.place} />

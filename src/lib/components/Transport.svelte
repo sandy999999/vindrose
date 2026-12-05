@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { SoundMode } from '../stores/session'
+  import type { SoundMode, SparkKind } from '../stores/session'
 
   interface Props {
     playing: boolean
@@ -16,6 +16,8 @@
     onToggleMuteAll: () => void
     onToggleFreeze: () => void
     onSoundMode: (mode: SoundMode) => void
+    onReseed?: () => void
+    onSpark?: (kind: SparkKind) => void
   }
 
   let {
@@ -33,6 +35,8 @@
     onToggleMuteAll,
     onToggleFreeze,
     onSoundMode,
+    onReseed,
+    onSpark,
   }: Props = $props()
 
   function clock(seconds: number): string {
@@ -102,26 +106,49 @@
     </button>
   </div>
 
-  <div class="mode" role="group" aria-label="Listening mode">
-    <button
-      type="button"
-      class:on={soundMode === 'weather'}
-      aria-pressed={soundMode === 'weather'}
-      title="Hear only the weather; the pad and motif stay silent"
-      onclick={() => onSoundMode('weather')}
-    >
-      Weather only
-    </button>
-    <button
-      type="button"
-      class:on={soundMode === 'music'}
-      aria-pressed={soundMode === 'music'}
-      title="Hear the weather with the pad and motif"
-      onclick={() => onSoundMode('music')}
-    >
-      Weather + music
-    </button>
+  <div class="mode-row">
+    <div class="mode" role="group" aria-label="Listening mode">
+      <button
+        type="button"
+        class:on={soundMode === 'weather'}
+        aria-pressed={soundMode === 'weather'}
+        title="Hear only the weather; the pad and motif stay silent"
+        onclick={() => onSoundMode('weather')}
+      >
+        Weather only
+      </button>
+      <button
+        type="button"
+        class:on={soundMode === 'music'}
+        aria-pressed={soundMode === 'music'}
+        title="Hear the weather with the pad and motif"
+        onclick={() => onSoundMode('music')}
+      >
+        Weather + music
+      </button>
+    </div>
+
+    {#if onReseed}
+      <button
+        type="button"
+        class="spark variation"
+        title="Generate a fresh variation for this place"
+        onclick={onReseed}
+      >
+        new variation
+      </button>
+    {/if}
   </div>
+
+  {#if onSpark}
+    <div class="sparks" role="group" aria-label="Play weather and music sparks">
+      <span class="sparks-label">spark</span>
+      <button type="button" class="spark" onclick={() => onSpark('gust')}>gust</button>
+      <button type="button" class="spark" onclick={() => onSpark('rain')}>rain</button>
+      <button type="button" class="spark" onclick={() => onSpark('thunder')}>thunder</button>
+      <button type="button" class="spark" onclick={() => onSpark('chime')}>chime</button>
+    </div>
+  {/if}
 
   <label class="master">
     <span>master</span>
@@ -226,6 +253,55 @@
     border-color: var(--forest);
     background: var(--forest);
     color: var(--cream-bright);
+  }
+
+  .mode-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .sparks {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .sparks-label {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--forest-muted);
+    margin-right: 2px;
+  }
+
+  .spark {
+    min-height: 30px;
+    padding: 0 11px;
+    border: 1px solid var(--sand-dark);
+    border-radius: 999px;
+    background: var(--cream-bright);
+    color: var(--forest);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease, transform 80ms ease;
+  }
+
+  .spark:hover {
+    border-color: var(--forest);
+    background: var(--sand);
+  }
+
+  .spark:active {
+    background: var(--forest);
+    color: var(--cream-bright);
+    transform: scale(0.96);
   }
 
   .mode {
